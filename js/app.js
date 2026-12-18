@@ -7,11 +7,13 @@ const els = {
   run: document.getElementById("run-btn"),
   reset: document.getElementById("reset-btn"),
   output: document.getElementById("output"),
-  status: document.getElementById("db-status"),
+  dbStatus: document.getElementById("db-status"),
   task: document.getElementById("task"),
   notes: document.getElementById("notes"),
   progress: document.getElementById("progress"),
   progressLabel: document.getElementById("progress-label"),
+  map: document.getElementById("map"),
+  status: document.getElementById("status"),
 };
 
 let db = null;
@@ -56,6 +58,7 @@ function run() {
   const outcome = runSql(db, sql);
   const feedback = outcome.error ? "" : game.afterRun(db, outcome.results);
   renderOutput(outcome, feedback);
+  game.renderWorld(db);
 }
 
 function reset() {
@@ -72,9 +75,9 @@ async function start() {
   try {
     await loadEngine();
     db = createFreshDb();
-    els.status.textContent = `SQLite ${sqliteVersion(db)} töötab sinu brauseris.`;
+    els.dbStatus.textContent = `SQLite ${sqliteVersion(db)} töötab sinu brauseris.`;
   } catch (err) {
-    els.status.textContent = "Andmebaasi laadimine ebaõnnestus.";
+    els.dbStatus.textContent = "Andmebaasi laadimine ebaõnnestus.";
     els.output.innerHTML = `<p class="error">${escapeHtml(err.message)}</p>`;
     return;
   }

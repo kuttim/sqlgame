@@ -116,6 +116,7 @@ export const CHAPTERS = [
       const rows = queryRows(db, "SELECT nimi FROM kohad WHERE (tyyp = 'torn' OR tyyp = 'platvorm') AND nimi LIKE '%soo%' ORDER BY id");
       return [`Liis ja Rasmus võivad olla siin: ${rows.map(([n]) => esc(n)).join(" või ")}.`];
     },
+    reveal: [3, 4],
     success: `<p>Sobivaid kohti on kaks: <strong>Kurgsoo torn</strong> ja <strong>Kotkasoo torn</strong>.
       Need asuvad raba eri otstes. Valesti valides kulub aku asjata tühjaks.</p>`,
   },
@@ -146,6 +147,8 @@ export const CHAPTERS = [
       const rows = queryRows(db, "SELECT DISTINCT k.nimi FROM loendurid l JOIN kohad k ON k.id = l.koht_id WHERE l.aeg > '17:00' ORDER BY k.id");
       return [`Liikumine pärast 17:00: ${rows.map(([n]) => esc(n)).join(", ")}.`];
     },
+    reveal: [6, 7, 9],
+    hikers: { 3: "Liis, Rasmus?" },
     success: `<p>Kurgsoo tornis on andur pärast viit liikumist registreerinud, Kotkasoo tornis mitte.
       <strong>Liis ja Rasmus on Kurgsoo tornis.</strong> Peale selle on andurid märganud liikumist Rabajärvel,
       Pohlasaarel ja Murakasaarel. Üks neist võib olla Kati.</p>`,

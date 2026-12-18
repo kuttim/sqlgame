@@ -99,14 +99,13 @@ INSERT INTO teed (id, algus_id, lopp_id, rada_id, minutid, seisund) VALUES
   (4,  1, 10, 2, 20, 'kuiv'),
   (5,  10, 3, 2, 15, 'üleujutatud'),
   (6,  3, 4,  2, 30, 'kuiv'),
-  (7,  4, 7,  2, 25, 'kuiv'),
-  (8,  10, 8, 3, 15, 'kuiv'),
-  (9,  8, 6,  3, 30, 'üleujutatud'),
-  (10, 5, 9,  4, 20, 'kuiv'),
-  (11, 9, 6,  4, 15, 'kuiv'),
-  (12, 9, 7,  4, 20, 'kuiv'),
-  (13, 1, 11, 5, 35, 'kuiv'),
-  (14, 11, 7, 5, 40, 'kuiv');
+  (7,  10, 8, 3, 15, 'kuiv'),
+  (8,  8, 6,  3, 30, 'üleujutatud'),
+  (9,  5, 9,  4, 20, 'kuiv'),
+  (10, 9, 6,  4, 15, 'kuiv'),
+  (11, 9, 7,  4, 20, 'kuiv'),
+  (12, 1, 11, 5, 35, 'kuiv'),
+  (13, 11, 7, 5, 40, 'kuiv');
 
 INSERT INTO matkajad (id, nimi, vanus, telefon, grupp, tagasi) VALUES
   (1, 'Liis Tamm',     24, '5551 2034', 'Kanarbik', 0),

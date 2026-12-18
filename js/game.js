@@ -4,6 +4,7 @@
 import { CHAPTERS, INTRO } from "./chapters.js";
 import { queryRows } from "./check.js";
 import { escapeHtml } from "./util.js";
+import { renderMap, renderStatus, START_REVEALED } from "./map.js";
 
 // Short explanations of columns, shown next to the schema of each table.
 const COLUMN_DOCS = {
@@ -20,7 +21,7 @@ export function createGame(els) {
   let pendingSuccess = null; // chapter index whose success text is shown
 
   function freshState() {
-    return { chapter: -1, notes: [], finished: false };
+    return { chapter: -1, notes: [], finished: false, revealed: [...START_REVEALED], hikers: {} };
   }
 
   function current() {
@@ -98,7 +99,14 @@ export function createGame(els) {
       ${renderSchema(db, ch.tables)}`;
   }
 
+  // Map and status depend only on the database and what has been revealed.
+  function renderWorld(db) {
+    renderMap(els.map, db, state);
+    renderStatus(els.status, db);
+  }
+
   function render(db) {
+    renderWorld(db);
     renderProgress();
     renderNotes();
     renderTask(db);
@@ -132,6 +140,8 @@ export function createGame(els) {
       return `<p class="feedback feedback-no"><strong>Ülesanne pole veel lahendatud.</strong> ${escapeHtml(verdict.feedback)}</p>`;
     }
     state.notes.push(...(ch.notes ? ch.notes(db) : []));
+    for (const id of ch.reveal || []) if (!state.revealed.includes(id)) state.revealed.push(id);
+    Object.assign(state.hikers, ch.hikers || {});
     pendingSuccess = state.chapter;
     render(db);
     return '<p class="feedback feedback-yes"><strong>Õige!</strong> Loe vasakult, mis edasi saab.</p>';
@@ -143,5 +153,5 @@ export function createGame(els) {
     render(db);
   }
 
-  return { render, start, next, afterRun, reset };
+  return { render, renderWorld, start, next, afterRun, reset };
 }
