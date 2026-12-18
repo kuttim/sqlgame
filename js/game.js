@@ -1,10 +1,11 @@
 // Game state and the task side of the screen: current chapter, its goal and
 // tables, the notebook of findings and the progress bar.
 
-import { CHAPTERS, INTRO } from "./chapters.js";
+import { ARRIVALS, CHAPTERS, INTRO } from "./chapters.js";
 import { queryRows } from "./check.js";
 import { escapeHtml } from "./util.js";
 import { renderMap, renderStatus, START_REVEALED } from "./map.js";
+import { canStillWin, snapshotWorld } from "./rules.js";
 
 // Short explanations of columns, shown next to the schema of each table.
 const COLUMN_DOCS = {
@@ -16,12 +17,23 @@ const COLUMN_DOCS = {
   meeskond: { aku: "sinu taskulambi aku minutites" },
 };
 
-export function createGame(els) {
+// `restoreDb(bytes)` is provided by app.js: it replaces the player's database
+// with a saved copy (used to retry a chapter).
+export function createGame(els, { restoreDb }) {
   let state = freshState();
   let pendingSuccess = null; // chapter index whose success text is shown
 
   function freshState() {
-    return { chapter: -1, notes: [], finished: false, revealed: [...START_REVEALED], hikers: {} };
+    return {
+      chapter: -1,
+      notes: [],
+      finished: false,
+      revealed: [...START_REVEALED],
+      hikers: {},
+      runs: 0,
+      stuck: false,
+      checkpoint: null, // database bytes at the start of the current chapter
+    };
   }
 
   function current() {
@@ -34,6 +46,7 @@ export function createGame(els) {
     return tables
       .map((table) => {
         const cols = queryRows(db, `PRAGMA table_info(${table})`);
+        if (!cols.length) return `<div class="schema-table"><h4>${escapeHtml(table)}</h4><p class="error">Tabelit pole. Kas kustutasid selle? Alusta peatükki uuesti.</p></div>`;
         const fks = queryRows(db, `PRAGMA foreign_key_list(${table})`);
         const fkByCol = new Map(fks.map((fk) => [fk[3], `${fk[2]}.${fk[4]}`]));
         const docs = COLUMN_DOCS[table] || {};
@@ -86,17 +99,35 @@ export function createGame(els) {
       return;
     }
     if (state.finished) {
-      els.task.innerHTML = '<h2>Mäng on läbi</h2>';
+      const w = snapshotWorld(db);
+      els.task.innerHTML = `<div class="ending">
+        <p class="chapter-kicker">Mäng läbitud</p>
+        <h2>Udusoo öö on läbi. Kõik on päästetud!</h2>
+        <p>Leidsid udusest rabast üles Liisi, Rasmuse ja Kati ning tõid nad koju.
+        Kogu päästetöö tegid sa SQL-iga.</p>
+        <ul class="stats">
+          <li><strong>${escapeHtml(w.saved.length)}</strong> / 3 matkajat päästetud</li>
+          <li><strong>${escapeHtml(w.battery ?? "?")}</strong> minutit akut jäi alles</li>
+          <li><strong>${state.runs}</strong> SQL-käivitust</li>
+        </ul>
+        <button type="button" class="btn btn-primary" data-action="restart">Mängi uuesti</button>
+      </div>`;
       return;
     }
     const ch = current();
-    els.task.innerHTML = `<p class="chapter-kicker">Peatükk ${state.chapter + 1}</p>
+    const stuck = state.stuck
+      ? `<div class="stuck"><strong>Aku ei jätku enam.</strong> Praeguse akuga ei jõua sa kõigi matkajateni.
+          Proovi seda peatükki uuesti ja planeeri teekond tabeli <code>teed</code> järgi.
+          <button type="button" class="btn btn-primary" data-action="retry">Alusta peatükki uuesti</button></div>`
+      : "";
+    els.task.innerHTML = `${stuck}<p class="chapter-kicker">Peatükk ${state.chapter + 1}</p>
       <h2>${escapeHtml(ch.title)}</h2>
       ${ch.story}
       <div class="goal"><span class="goal-label">Eesmärk</span>${ch.goal}</div>
       <details class="hint"><summary>Vihje</summary><p>${ch.hint}</p></details>
       <h3 class="panel-title">Tabelid</h3>
-      ${renderSchema(db, ch.tables)}`;
+      ${renderSchema(db, ch.tables)}
+      <button type="button" class="btn btn-ghost btn-small" data-action="retry">Alusta peatükki uuesti</button>`;
   }
 
   // Map and status depend only on the database and what has been revealed.
@@ -114,37 +145,67 @@ export function createGame(els) {
 
   // ---------- flow ----------
 
-  function start(db) {
-    state.chapter = 0;
+  function enterChapter(db, index) {
+    state.chapter = index;
+    state.stuck = false;
+    state.checkpoint = db.export();
     render(db);
+  }
+
+  function start(db) {
+    enterChapter(db, 0);
   }
 
   function next(db) {
     pendingSuccess = null;
     if (state.chapter >= CHAPTERS.length - 1) {
       state.finished = true;
+      render(db);
     } else {
-      state.chapter += 1;
+      enterChapter(db, state.chapter + 1);
     }
+  }
+
+  // Puts the database back as it was when the current chapter began.
+  function retry() {
+    if (!state.checkpoint) return;
+    const db = restoreDb(state.checkpoint);
+    state.stuck = false;
     render(db);
   }
 
   // Called after every run of the player's SQL. Returns an HTML note to show
   // under the query result, or "" when there is nothing to say.
-  function afterRun(db, results) {
+  // `before` is snapshotWorld() taken just before the run.
+  function afterRun(db, results, before) {
+    state.runs += 1;
+    const after = snapshotWorld(db);
+    let notes = "";
+    if (after.place !== null && after.place !== before.place) {
+      if (!state.revealed.includes(after.place)) state.revealed.push(after.place);
+      const text = ARRIVALS[after.place] || "Jõudsid uude kohta.";
+      notes += `<p class="feedback feedback-move"><strong>Kõnnid edasi.</strong> ${escapeHtml(text)}
+        Aku: ${escapeHtml(after.battery)} min.</p>`;
+    }
     const ch = current();
-    if (!ch || pendingSuccess !== null || state.finished) return "";
+    if (!ch || pendingSuccess !== null || state.finished) return notes;
+
+    state.stuck = !canStillWin(db, after);
+    if (state.stuck) {
+      render(db);
+      return notes;
+    }
     const verdict = ch.check({ results, db });
-    if (!verdict) return "";
+    if (!verdict) return notes;
     if (!verdict.done) {
-      return `<p class="feedback feedback-no"><strong>Ülesanne pole veel lahendatud.</strong> ${escapeHtml(verdict.feedback)}</p>`;
+      return `${notes}<p class="feedback feedback-no"><strong>Ülesanne pole veel lahendatud.</strong> ${escapeHtml(verdict.feedback)}</p>`;
     }
     state.notes.push(...(ch.notes ? ch.notes(db) : []));
     for (const id of ch.reveal || []) if (!state.revealed.includes(id)) state.revealed.push(id);
     Object.assign(state.hikers, ch.hikers || {});
     pendingSuccess = state.chapter;
     render(db);
-    return '<p class="feedback feedback-yes"><strong>Õige!</strong> Loe vasakult, mis edasi saab.</p>';
+    return `${notes}<p class="feedback feedback-yes"><strong>Õige!</strong> Loe vasakult, mis edasi saab.</p>`;
   }
 
   function reset(db) {
@@ -153,5 +214,5 @@ export function createGame(els) {
     render(db);
   }
 
-  return { render, renderWorld, start, next, afterRun, reset };
+  return { render, renderWorld, start, next, retry, afterRun, reset };
 }

@@ -1,4 +1,5 @@
-import { loadEngine, createFreshDb, runSql, sqliteVersion } from "./db.js";
+import { loadEngine, createFreshDb, dbFromBytes, runSql, sqliteVersion } from "./db.js";
+import { ruleViolation, snapshotWorld } from "./rules.js";
 import { createGame } from "./game.js";
 import { escapeHtml } from "./util.js";
 
@@ -17,7 +18,14 @@ const els = {
 };
 
 let db = null;
-const game = createGame(els);
+const game = createGame(els, { restoreDb });
+
+function restoreDb(bytes) {
+  db.close();
+  db = dbFromBytes(bytes);
+  els.output.innerHTML = '<p class="ok">Peatüki algseis on taastatud.</p>';
+  return db;
+}
 
 // ---------- rendering ----------
 
@@ -55,8 +63,21 @@ function renderOutput({ results, error }, extraHtml = "") {
 function run() {
   const sql = els.input.value.trim();
   if (!sql || !db) return;
+  const backup = db.export();
+  const before = snapshotWorld(db);
   const outcome = runSql(db, sql);
-  const feedback = outcome.error ? "" : game.afterRun(db, outcome.results);
+
+  // Rules the database cannot check itself: undo the whole run if one broke.
+  const broken = ruleViolation(before, snapshotWorld(db));
+  if (broken) {
+    db.close();
+    db = dbFromBytes(backup);
+    renderOutput(outcome, `<p class="feedback feedback-no"><strong>Muudatus võeti tagasi.</strong> ${escapeHtml(broken)}</p>`);
+    game.renderWorld(db);
+    return;
+  }
+
+  const feedback = game.afterRun(db, outcome.results, before);
   renderOutput(outcome, feedback);
   game.renderWorld(db);
 }
@@ -86,6 +107,8 @@ async function start() {
     const action = e.target.closest("[data-action]")?.dataset.action;
     if (action === "start") game.start(db);
     if (action === "next") game.next(db);
+    if (action === "retry") game.retry();
+    if (action === "restart") reset();
   });
   els.run.addEventListener("click", run);
   els.reset.addEventListener("click", reset);

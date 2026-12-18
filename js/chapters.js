@@ -8,6 +8,25 @@
 
 import { lastSelect, matchEntities, queryRows } from "./check.js";
 import { escapeHtml as esc } from "./util.js";
+import { snapshotWorld } from "./rules.js";
+
+// Did the run change data (INSERT/UPDATE/DELETE) rather than only read it?
+const changedData = (results) => results.some((r) => !r.columns.length);
+
+// What the player sees on arriving at a place (kohad.id).
+export const ARRIVALS = {
+  1: "Oled tagasi Udusoo jaamas. Mart joob raadio kõrval teed.",
+  2: "Kanarbiku parklas seisab grupi auto, klaasid on udused. Kedagi ei ole.",
+  3: "Kurgsoo torni trepil kuuled hõikeid: „Siin üleval!“ Liis ja Rasmus on leitud!",
+  4: "Kotkasoo torn on tühi ja vaikne. Siin pole kedagi olnud ammu.",
+  5: "Laukaserva platvormilt paistab udus vaid tume vesi.",
+  6: "Pohlasaarel kustub lõkkease. Männi all istub värisev Kati. Ta on elus!",
+  7: "Murakasaarel turtsatab midagi suurt: põder kaob udusse. Inimesi siin pole.",
+  8: "Vana karjaonn on tühi. Nurgas on roostes labidas.",
+  9: "Rabajärve kaldal on värsked jalajäljed, mis viivad itta.",
+  10: "Kurerada ristil on infotahvel. Udu on siin eriti paks.",
+  11: "Jõeääre onni aknas põleb küünal. Linnuvaatleja Peeter magab, temaga on kõik korras.",
+};
 
 function resultFeedback(reason, texts) {
   const generic = {
@@ -152,5 +171,152 @@ export const CHAPTERS = [
     success: `<p>Kurgsoo tornis on andur pärast viit liikumist registreerinud, Kotkasoo tornis mitte.
       <strong>Liis ja Rasmus on Kurgsoo tornis.</strong> Peale selle on andurid märganud liikumist Rabajärvel,
       Pohlasaarel ja Murakasaarel. Üks neist võib olla Kati.</p>`,
+  },
+  {
+    id: "seljakott",
+    title: "Seljakott",
+    story: `<p>Mart ulatab sulle raba täieliku kaardi: kõik kohad on nüüd kaardil näha.
+      Enne väljaminekut pead pakkima. Jaama laos on mitmesugust varustust, aga
+      <strong>seljakotti mahub ainult 3 eset</strong> ja võtta saab ainult seal, kus sa parajasti oled.</p>`,
+    goal: `Vaata, mis on laos (<code>ladu</code>), ja pane seljakotti (<code>INSERT INTO seljakott</code>)
+      need esemed, mida <strong>murtud jalaga Rasmus</strong> ja <strong>külmetav Kati</strong> vajavad.`,
+    tables: ["ladu", "seljakott", "meeskond"],
+    hint: `Ühe eseme lisamine: <code>INSERT INTO seljakott (ese) VALUES ('...');</code>
+      Mitu korraga: <code>VALUES ('...'), ('...')</code>. Ese peab olema kirjutatud täpselt nii nagu laos.`,
+    reveal: [5, 8, 11],
+    check({ results, db }) {
+      const pack = snapshotWorld(db).pack;
+      if (pack.includes("lahas") && pack.includes("soojustekk")) return { done: true };
+      if (!changedData(results)) return null;
+      return {
+        done: false,
+        feedback: `Seljakotis on praegu: ${pack.length ? pack.join(", ") : "mitte midagi"}. Kas sellest on abi murtud jala ja külmetamise vastu? Loe ladu.kirjeldus veergu.`,
+      };
+    },
+    notes(db) {
+      return [`Seljakotti pakitud: ${snapshotWorld(db).pack.map(esc).join(", ")}.`];
+    },
+    success: `<p>Lahas ja soojustekk on seljakotis. Paned helkurvesti selga ja lülitad taskulambi sisse.
+      Aku jätkub <strong>120 minutiks</strong> ja tagavaraakut ei ole.</p>`,
+  },
+  {
+    id: "torni",
+    title: "Teekond torni",
+    story: `<p>Liis ja Rasmus on <strong>Kurgsoo tornis</strong>. Sinu asukoht on tabelis <code>meeskond</code>
+      (sina oled <code>id = 1</code>). Liikumiseks muuda oma <code>koht_id</code> naaberkohaks.
+      Iga tee kulutab akut nii mitu minutit, kui pikk tee on. Osa teid on üleujutatud.
+      Kati jaoks on vaja hiljem samuti akut, seega <strong>planeeri teekond hoolega</strong>.</p>`,
+    goal: `Jõua Kurgsoo torni (<code>kohad.id = 3</code>). Liigu ühe tee kaupa käsuga
+      <code>UPDATE meeskond SET koht_id = ... WHERE ...</code>.`,
+    tables: ["teed", "kohad", "meeskond"],
+    hint: `Vaata enne, kuhu saab minna: <code>SELECT * FROM teed WHERE (algus_id = 1 OR lopp_id = 1) AND seisund = 'kuiv';</code>
+      Liigu ainult iseennast: <code>UPDATE meeskond SET koht_id = 2 WHERE id = 1;</code>
+      Ilma <code>WHERE</code>-ita prooviksid liigutada kogu meeskonda.`,
+    check({ db }) {
+      return snapshotWorld(db).place === 3 ? { done: true } : null;
+    },
+    notes(db) {
+      return [`Jõudsid Kurgsoo torni. Akut jäi ${esc(snapshotWorld(db).battery)} minutit.`];
+    },
+    hikers: { 3: "Liis, Rasmus" },
+    success: `<p>Ronid torni. Liis kallistab sind ja Rasmus naeratab läbi valu.
+      Nüüd pead neile abi andma ja Mardile raadio teel teatama, et nad on leitud.</p>`,
+  },
+  {
+    id: "esmaabi",
+    title: "Esmaabi tornis",
+    story: `<p>Kui märgid kellegi tabelisse <code>paastetud</code>, saadab Mart tema järele kanderaamiga
+      päästekomando. Rasmuse jalg tuleb enne lahasesse panna.</p>`,
+    goal: `Lisa Liis ja Rasmus tabelisse <code>paastetud</code> (nende <code>matkajad.id</code>).
+      Seejärel <strong>eemalda lahas seljakotist</strong>, sest see on nüüd Rasmuse jalal.
+      Soojustekk peab seljakotti alles jääma.`,
+    tables: ["paastetud", "matkajad", "seljakott"],
+    hint: `<code>INSERT INTO paastetud (matkaja_id) VALUES (1), (2);</code> ja seejärel
+      <code>DELETE FROM seljakott WHERE ese = 'lahas';</code> Ilma <code>WHERE</code>-ita kustutaksid kogu seljakoti!`,
+    check({ results, db }) {
+      const w = snapshotWorld(db);
+      const both = w.saved.includes(1) && w.saved.includes(2);
+      if (both && !w.pack.includes("lahas")) return { done: true };
+      if (!changedData(results)) return null;
+      if (both) return { done: false, feedback: "Liis ja Rasmus on päästetud! Lahas on nüüd Rasmuse jalal, seega eemalda see oma seljakotist." };
+      if (w.saved.includes(1) || w.saved.includes(2)) return { done: false, feedback: "Üks on päästetute nimekirjas. Lisa ka teine." };
+      return { done: false, feedback: "Liis ja Rasmus ei ole veel päästetute nimekirjas." };
+    },
+    notes: () => ["Liis ja Rasmus on päästetud. Päästekomando viib nad kanderaamiga parklasse."],
+    success: `<p>Päästekomando taskulambid vilguvad udus. Rasmus ja Liis on turvas.
+      Liis haarab sul käest: „Kati läks üksi abi otsima. Palun leia ta üles!“</p>`,
+  },
+  {
+    id: "kati",
+    title: "Kus on Kati?",
+    story: `<p>Kati kirjutas, et ta on saarel ja kõnnib ringiratast, et soojas püsida. Saari on mitu.
+      Pärast kella 19:00 on rabas liikunud ainult Kati ja metsloomad. Loendur salvestab mitu
+      liikumist korraga ühe reana: veerg <code>arv</code> näitab, mitu korda andur sel hetkel liikumist registreeris.</p>`,
+    goal: `Leia koht, kus andurid registreerisid pärast kella 19:00 <strong>kokku kõige rohkem liikumist</strong>.
+      Tulemuses peab olema <strong>üks rida</strong>, mis sisaldab koha nime.`,
+    tables: ["loendurid", "kohad"],
+    hint: `Rühmita koha järgi ja liida arvud: <code>GROUP BY k.nimi</code> ja <code>SUM(l.arv)</code>.
+      Seejärel järjesta summa järgi kahanevalt (<code>ORDER BY ... DESC</code>) ja jäta alles esimene rida (<code>LIMIT 1</code>).`,
+    check({ results, db }) {
+      const res = lastSelect(results);
+      if (!res) return null;
+      const [[bestName]] = queryRows(db, `SELECT k.nimi FROM loendurid l JOIN kohad k ON k.id = l.koht_id
+        WHERE l.aeg > '19:00' GROUP BY k.id ORDER BY SUM(l.arv) DESC LIMIT 1`);
+      const mentions = (row, name) => row.some((v) => String(v).trim().toLowerCase() === String(name).toLowerCase());
+      if (res.rows.length === 1 && mentions(res.rows[0], bestName)) return { done: true };
+      if (res.rows.length > 1 && mentions(res.rows[0], bestName)) {
+        return { done: false, feedback: "Õige koht on esimesel real, kuid vaja on ainult üks rida. Piira ridade arvu." };
+      }
+      if (res.rows.length && mentions(res.rows[0], "Murakasaar")) {
+        return { done: false, feedback: "Murakasaarel on küll kõige rohkem ridu, kuid iga rea arv on väike. Loe kokku arvude summa, mitte ridade arv." };
+      }
+      return { done: false, feedback: "Vaja on üht rida: koht, kus veeru arv summa pärast 19:00 on suurim." };
+    },
+    notes: () => ["Pärast 19:00 oli kõige rohkem liikumist Pohlasaarel. Kati on seal!"],
+    hikers: { 6: "Kati?" },
+    success: `<p>Pohlasaar! Kati kõnnib seal ringiratast, et soojas püsida. Kontrolli oma akut:
+      kas jõuad tornist Pohlasaarele? Vaata tabelist <code>teed</code>, milline tee on kuiv ja kõige lühem.</p>`,
+  },
+  {
+    id: "kati-juurde",
+    title: "Kati juurde",
+    story: `<p>Kati on Pohlasaarel, ta on läbi külmunud ja tema telefon on tühi.
+      Sinu taskulambi aku on piiratud. Vali tee, mis on kuiv ja võimalikult lühike.</p>`,
+    goal: `Jõua Pohlasaarele, märgi Kati päästetuks (<code>paastetud</code>) ja <strong>eemalda soojustekk</strong>
+      seljakotist, sest see on nüüd Kati ümber.`,
+    tables: ["teed", "meeskond", "paastetud", "seljakott"],
+    hint: `Kõigepealt vaata, kuhu sa praegusest kohast minna saad, ja liigu siis samm-sammult edasi:
+      <code>UPDATE meeskond SET koht_id = ... WHERE id = 1;</code>
+      Kohale jõudes kasuta käske <code>INSERT INTO paastetud ...</code> ja <code>DELETE FROM seljakott WHERE ...</code>.`,
+    check({ results, db }) {
+      const w = snapshotWorld(db);
+      if (w.saved.includes(3) && !w.pack.includes("soojustekk")) return { done: true };
+      if (!changedData(results)) return null;
+      if (w.saved.includes(3)) return { done: false, feedback: "Kati on päästetud! Soojustekk on nüüd tema ümber, seega eemalda see oma seljakotist." };
+      return null;
+    },
+    hikers: { 6: "Kati" },
+    notes: () => ["Kati on päästetud. Ta on soojustekki mähitud ja päästjad on teel."],
+    success: `<p>Mähid Kati soojustekki. Ta sosistab: „Ma teadsin, et keegi tuleb.“
+      Kaugelt kostab päästekomando ATV mürin.</p>`,
+  },
+  {
+    id: "aruanne",
+    title: "Aruanne",
+    story: `<p>Päästekeskus soovib enne öövahetuse lõppu ametlikku aruannet.
+      Esimene küsimus: mitu inimest täna öösel päästeti?</p>`,
+    goal: `Loe kokku tabelis <code>paastetud</code> olevad read ja kuva see arv.`,
+    tables: ["paastetud"],
+    hint: `Ridade loendamiseks on funktsioon <code>COUNT(*)</code>.`,
+    check({ results, db }) {
+      const res = lastSelect(results);
+      if (!res) return null;
+      const [[expected]] = queryRows(db, "SELECT COUNT(*) FROM paastetud");
+      if (res.rows.length === 1 && res.columns.length === 1 && Number(res.rows[0][0]) === expected) return { done: true };
+      return { done: false, feedback: "Aruandesse on vaja üht arvu: mitu rida on tabelis paastetud." };
+    },
+    notes: () => ["Aruanne saadetud: 3 inimest päästetud."],
+    success: `<p>Raadio praksub: „Udusoo jaam, aitäh. Kõik kolm on soojas ja turvas.“
+      Udu hakkab hõrenema ja idas paistab esimene koiduvalge.</p>`,
   },
 ];

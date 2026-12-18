@@ -143,13 +143,14 @@ INSERT INTO loendurid (id, koht_id, aeg, arv) VALUES
   (10, 3,  '17:28', 1),
   (11, 3,  '18:31', 1),
   (12, 9,  '18:50', 1),
-  (13, 6,  '19:05', 1),
+  (13, 6,  '19:05', 2),
   (14, 9,  '19:12', 1),
-  (15, 7,  '19:15', 2),
-  (16, 6,  '19:21', 1),
-  (17, 6,  '19:38', 1),
-  (18, 6,  '19:52', 1),
-  (19, 6,  '20:06', 1);
+  (15, 7,  '19:15', 1),
+  (16, 6,  '19:21', 3),
+  (17, 7,  '19:33', 1),
+  (18, 7,  '19:48', 1),
+  (19, 6,  '19:52', 4),
+  (20, 7,  '20:01', 1);
 
 INSERT INTO ladu (id, koht_id, ese, kirjeldus) VALUES
   (1, 1, 'lahas',          'Luumurru korral jäseme liikumatuks tegemiseks.'),
@@ -164,3 +165,67 @@ INSERT INTO meeskond (id, nimi, roll, koht_id, aku) VALUES
   (1, 'Sina', 'valvekorras looduskaitsja', 1, 120),
   (2, 'Mart', 'raadioside',                1, NULL),
   (3, 'Eha',  'autojuht',                  1, NULL);
+
+-- ---------------------------------------------------------------------------
+-- Mängureeglid. Päästikud (triggers) hoolitsevad, et rabas kehtiks füüsika.
+-- ---------------------------------------------------------------------------
+
+-- Liikumine: ainult olemasolevat kuiva teed pidi, ainult sina, ja aku peab jätkuma.
+CREATE TRIGGER liikumise_reeglid BEFORE UPDATE OF koht_id ON meeskond
+WHEN NEW.koht_id IS NOT OLD.koht_id
+BEGIN
+  SELECT RAISE(ABORT, 'Mart ja Eha peavad jääma jaama, sest keegi peab olema raadio juures. Liiguta ainult iseennast (id = 1).')
+    WHERE OLD.id <> 1;
+  SELECT RAISE(ABORT, 'Siit ei vii sinna ühtegi teed. Vaata tabelist teed, kuhu praegusest kohast minna saab.')
+    WHERE NOT EXISTS (SELECT 1 FROM teed
+      WHERE (algus_id = OLD.koht_id AND lopp_id = NEW.koht_id) OR (algus_id = NEW.koht_id AND lopp_id = OLD.koht_id));
+  SELECT RAISE(ABORT, 'See tee on üleujutatud ja sealt ei pääse läbi. Otsi teine tee.')
+    WHERE NOT EXISTS (SELECT 1 FROM teed
+      WHERE ((algus_id = OLD.koht_id AND lopp_id = NEW.koht_id) OR (algus_id = NEW.koht_id AND lopp_id = OLD.koht_id))
+        AND seisund = 'kuiv');
+  SELECT RAISE(ABORT, 'Taskulambi akust ei jätku selle tee jaoks. Pimedas udus edasi minna ei saa.')
+    WHERE OLD.aku < (SELECT MIN(minutid) FROM teed
+      WHERE ((algus_id = OLD.koht_id AND lopp_id = NEW.koht_id) OR (algus_id = NEW.koht_id AND lopp_id = OLD.koht_id))
+        AND seisund = 'kuiv');
+END;
+
+-- Iga läbitud tee kulutab taskulambi akut tee pikkuse (minutite) võrra.
+CREATE TRIGGER liikumine_kulutab_akut AFTER UPDATE OF koht_id ON meeskond
+WHEN NEW.koht_id IS NOT OLD.koht_id
+BEGIN
+  UPDATE meeskond
+     SET aku = aku - (SELECT MIN(minutid) FROM teed
+       WHERE ((algus_id = OLD.koht_id AND lopp_id = NEW.koht_id) OR (algus_id = NEW.koht_id AND lopp_id = OLD.koht_id))
+         AND seisund = 'kuiv')
+   WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER aku_ei_lae_ise BEFORE UPDATE OF aku ON meeskond
+WHEN NEW.aku > OLD.aku
+BEGIN
+  SELECT RAISE(ABORT, 'Aku ei lae end rabas ise täis.');
+END;
+
+-- Seljakott: kuni 3 eset, iga ese üks kord, ja ainult selle koha laost, kus sa oled.
+CREATE TRIGGER seljakoti_reeglid BEFORE INSERT ON seljakott
+BEGIN
+  SELECT RAISE(ABORT, 'Seljakotti mahub kuni 3 eset.')
+    WHERE (SELECT COUNT(*) FROM seljakott) >= 3;
+  SELECT RAISE(ABORT, 'See ese on sul juba seljakotis.')
+    WHERE EXISTS (SELECT 1 FROM seljakott WHERE ese = NEW.ese);
+  SELECT RAISE(ABORT, 'Seda eset ei ole selle koha laos, kus sa praegu oled. Vaata tabelit ladu.')
+    WHERE NOT EXISTS (SELECT 1 FROM ladu
+      WHERE ese = NEW.ese AND koht_id = (SELECT koht_id FROM meeskond WHERE id = 1));
+END;
+
+-- Teed ja ladu on päris maailm: neid ei saa SQL-iga ümber teha.
+CREATE TRIGGER teed_ei_muutu BEFORE UPDATE ON teed
+BEGIN SELECT RAISE(ABORT, 'Rabateid ei saa SQL-iga kuivatada ega lühemaks teha.'); END;
+CREATE TRIGGER teed_ei_lisandu BEFORE INSERT ON teed
+BEGIN SELECT RAISE(ABORT, 'Uut laudteed ei jõua ühe ööga ehitada.'); END;
+CREATE TRIGGER teed_ei_kao BEFORE DELETE ON teed
+BEGIN SELECT RAISE(ABORT, 'Laudteed ei kao kuhugi.'); END;
+CREATE TRIGGER ladu_ei_lisandu BEFORE INSERT ON ladu
+BEGIN SELECT RAISE(ABORT, 'Ladu täidetakse ainult hommikuti. Võta seljakotti see, mis laos olemas on.'); END;
+CREATE TRIGGER ladu_ei_muutu BEFORE UPDATE ON ladu
+BEGIN SELECT RAISE(ABORT, 'Laos olevaid esemeid ei saa SQL-iga teise kohta teleportida.'); END;
