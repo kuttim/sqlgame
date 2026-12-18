@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Udusoo öö – SQL-mäng</title>
+  <meta name="description" content="Brauseris mängitav SQL-mäng: leia udusest rabast kadunud matkajad, kirjutades ise SQL-päringuid.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Udusoo öö</h1>
+    <p class="tagline">SQL-mäng rabas eksinud matkajatest</p>
+    <div class="topbar-actions">
+      <button type="button" id="reset-btn" class="btn btn-ghost">Alusta otsast</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel console" aria-label="SQL-konsool">
+      <div class="editor-wrap">
+        <label for="sql-input" class="panel-title">Sinu SQL</label>
+        <textarea id="sql-input" spellcheck="false" autocomplete="off" placeholder="SELECT * FROM kohad;"></textarea>
+      </div>
+      <div class="console-actions">
+        <button type="button" id="run-btn" class="btn btn-primary">Käivita <kbd>Ctrl</kbd>+<kbd>Enter</kbd></button>
+        <span id="db-status" class="muted">Andmebaas laadib…</span>
+      </div>
+      <div id="output" class="output" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <script src="vendor/sqljs/sql-wasm.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
