@@ -3,7 +3,7 @@ import { ruleViolation, snapshotWorld } from "./rules.js";
 import { attachAutocomplete } from "./autocomplete.js";
 import { queryRows } from "./check.js";
 import { createGame } from "./game.js";
-import { escapeHtml } from "./util.js";
+import { base64ToBytes, bytesToBase64, escapeHtml } from "./util.js";
 
 const els = {
   input: document.getElementById("sql-input"),
@@ -19,6 +19,8 @@ const els = {
   status: document.getElementById("status"),
 };
 
+const SAVE_KEY = "udusoo-oo-save-v1";
+
 let db = null;
 const game = createGame(els, { restoreDb });
 
@@ -27,6 +29,32 @@ function restoreDb(bytes) {
   db = dbFromBytes(bytes);
   els.output.innerHTML = '<p class="ok">Peatüki algseis on taastatud.</p>';
   return db;
+}
+
+// ---------- saving ----------
+
+function save() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ db: bytesToBase64(db.export()), game: game.exportState() }));
+  } catch {
+    // Storage full or disabled: the game still works, only without saving.
+  }
+}
+
+// Returns true if a saved game was loaded.
+function loadSave() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (!saved || !saved.db || !saved.game) return false;
+    const restored = dbFromBytes(base64ToBytes(saved.db));
+    restored.exec("SELECT COUNT(*) FROM sqlite_master");
+    db = restored;
+    game.importState(saved.game);
+    return true;
+  } catch {
+    localStorage.removeItem(SAVE_KEY);
+    return false;
+  }
 }
 
 // Tables and columns of the player's database, for autocomplete.
@@ -90,12 +118,14 @@ function run() {
     db = dbFromBytes(backup);
     renderOutput(outcome, `<p class="feedback feedback-no"><strong>Muudatus võeti tagasi.</strong> ${escapeHtml(broken)}</p>`);
     game.renderWorld(db);
+    save();
     return;
   }
 
   const feedback = game.afterRun(db, outcome.results, before);
   renderOutput(outcome, feedback);
   game.renderWorld(db);
+  save();
 }
 
 function reset() {
@@ -103,6 +133,7 @@ function reset() {
   db.close();
   db = createFreshDb();
   game.reset(db);
+  localStorage.removeItem(SAVE_KEY);
   els.output.innerHTML = '<p class="ok">Andmebaas ja mäng on taastatud algseisu.</p>';
 }
 
@@ -111,7 +142,7 @@ function reset() {
 async function start() {
   try {
     await loadEngine();
-    db = createFreshDb();
+    if (!loadSave()) db = createFreshDb();
     els.dbStatus.textContent = `SQLite ${sqliteVersion(db)} töötab sinu brauseris.`;
   } catch (err) {
     els.dbStatus.textContent = "Andmebaasi laadimine ebaõnnestus.";
@@ -125,6 +156,7 @@ async function start() {
     if (action === "next") game.next(db);
     if (action === "retry") game.retry();
     if (action === "restart") reset();
+    if (action && action !== "restart") save();
   });
   attachAutocomplete(els.input, schema);
   els.run.addEventListener("click", run);

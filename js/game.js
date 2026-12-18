@@ -3,7 +3,7 @@
 
 import { ARRIVALS, CHAPTERS, INTRO } from "./chapters.js";
 import { queryRows } from "./check.js";
-import { escapeHtml } from "./util.js";
+import { base64ToBytes, bytesToBase64, escapeHtml } from "./util.js";
 import { renderMap, renderStatus, START_REVEALED } from "./map.js";
 import { canStillWin, snapshotWorld } from "./rules.js";
 
@@ -21,11 +21,11 @@ const COLUMN_DOCS = {
 // with a saved copy (used to retry a chapter).
 export function createGame(els, { restoreDb }) {
   let state = freshState();
-  let pendingSuccess = null; // chapter index whose success text is shown
 
   function freshState() {
     return {
       chapter: -1,
+      pendingSuccess: null, // chapter index whose success text is shown
       notes: [],
       finished: false,
       revealed: [...START_REVEALED],
@@ -90,10 +90,10 @@ export function createGame(els, { restoreDb }) {
         <button type="button" class="btn btn-primary" data-action="start">Alusta valvet</button>`;
       return;
     }
-    if (pendingSuccess !== null) {
-      const ch = CHAPTERS[pendingSuccess];
-      const last = pendingSuccess === CHAPTERS.length - 1;
-      els.task.innerHTML = `<p class="chapter-kicker">Peatükk ${pendingSuccess + 1} lahendatud</p>
+    if (state.pendingSuccess !== null) {
+      const ch = CHAPTERS[state.pendingSuccess];
+      const last = state.pendingSuccess === CHAPTERS.length - 1;
+      els.task.innerHTML = `<p class="chapter-kicker">Peatükk ${state.pendingSuccess + 1} lahendatud</p>
         <h2>${escapeHtml(ch.title)} ✓</h2>${ch.success}
         <button type="button" class="btn btn-primary" data-action="next">${last ? "Vaata lõppu" : "Edasi"}</button>`;
       return;
@@ -157,7 +157,7 @@ export function createGame(els, { restoreDb }) {
   }
 
   function next(db) {
-    pendingSuccess = null;
+    state.pendingSuccess = null;
     if (state.chapter >= CHAPTERS.length - 1) {
       state.finished = true;
       render(db);
@@ -188,7 +188,7 @@ export function createGame(els, { restoreDb }) {
         Aku: ${escapeHtml(after.battery)} min.</p>`;
     }
     const ch = current();
-    if (!ch || pendingSuccess !== null || state.finished) return notes;
+    if (!ch || state.pendingSuccess !== null || state.finished) return notes;
 
     state.stuck = !canStillWin(db, after);
     if (state.stuck) {
@@ -203,16 +203,25 @@ export function createGame(els, { restoreDb }) {
     state.notes.push(...(ch.notes ? ch.notes(db) : []));
     for (const id of ch.reveal || []) if (!state.revealed.includes(id)) state.revealed.push(id);
     Object.assign(state.hikers, ch.hikers || {});
-    pendingSuccess = state.chapter;
+    state.pendingSuccess = state.chapter;
     render(db);
     return `${notes}<p class="feedback feedback-yes"><strong>Õige!</strong> Loe vasakult, mis edasi saab.</p>`;
   }
 
   function reset(db) {
     state = freshState();
-    pendingSuccess = null;
+    state.pendingSuccess = null;
     render(db);
   }
 
-  return { render, renderWorld, start, next, retry, afterRun, reset };
+  // Saving: the checkpoint database is stored as base64 text.
+  function exportState() {
+    return { ...state, checkpoint: state.checkpoint ? bytesToBase64(state.checkpoint) : null };
+  }
+
+  function importState(saved) {
+    state = { ...freshState(), ...saved, checkpoint: saved.checkpoint ? base64ToBytes(saved.checkpoint) : null };
+  }
+
+  return { render, renderWorld, start, next, retry, afterRun, reset, exportState, importState };
 }
