@@ -1,5 +1,7 @@
 import { loadEngine, createFreshDb, dbFromBytes, runSql, sqliteVersion } from "./db.js";
 import { ruleViolation, snapshotWorld } from "./rules.js";
+import { attachAutocomplete } from "./autocomplete.js";
+import { queryRows } from "./check.js";
 import { createGame } from "./game.js";
 import { escapeHtml } from "./util.js";
 
@@ -25,6 +27,20 @@ function restoreDb(bytes) {
   db = dbFromBytes(bytes);
   els.output.innerHTML = '<p class="ok">Peatüki algseis on taastatud.</p>';
   return db;
+}
+
+// Tables and columns of the player's database, for autocomplete.
+function schema() {
+  if (!db) return {};
+  const out = {};
+  try {
+    for (const [name] of queryRows(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")) {
+      out[name] = queryRows(db, `PRAGMA table_info("${name.replaceAll('"', '""')}")`).map((c) => c[1]);
+    }
+  } catch {
+    // A broken database simply gives no suggestions.
+  }
+  return out;
 }
 
 // ---------- rendering ----------
@@ -110,6 +126,7 @@ async function start() {
     if (action === "retry") game.retry();
     if (action === "restart") reset();
   });
+  attachAutocomplete(els.input, schema);
   els.run.addEventListener("click", run);
   els.reset.addEventListener("click", reset);
   els.input.addEventListener("keydown", (e) => {
