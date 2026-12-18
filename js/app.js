@@ -1,4 +1,6 @@
 import { loadEngine, createFreshDb, runSql, sqliteVersion } from "./db.js";
+import { createGame } from "./game.js";
+import { escapeHtml } from "./util.js";
 
 const els = {
   input: document.getElementById("sql-input"),
@@ -6,19 +8,16 @@ const els = {
   reset: document.getElementById("reset-btn"),
   output: document.getElementById("output"),
   status: document.getElementById("db-status"),
+  task: document.getElementById("task"),
+  notes: document.getElementById("notes"),
+  progress: document.getElementById("progress"),
+  progressLabel: document.getElementById("progress-label"),
 };
 
 let db = null;
+const game = createGame(els);
 
 // ---------- rendering ----------
-
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
 
 function renderCell(value) {
   if (value === null) return '<span class="null">NULL</span>';
@@ -40,13 +39,13 @@ function renderResult(result) {
   return `<div class="table-scroll"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>${count}`;
 }
 
-export function renderOutput({ results, error }) {
+function renderOutput({ results, error }, extraHtml = "") {
   const parts = results.map(renderResult);
   if (error) {
     parts.push(`<p class="error"><strong>Andmebaasi viga:</strong> ${escapeHtml(error)}</p>`);
   }
   if (!parts.length) parts.push('<p class="muted">Ühtegi käsku ei käivitatud.</p>');
-  els.output.innerHTML = parts.join("");
+  els.output.innerHTML = parts.join("") + extraHtml;
 }
 
 // ---------- actions ----------
@@ -54,14 +53,17 @@ export function renderOutput({ results, error }) {
 function run() {
   const sql = els.input.value.trim();
   if (!sql || !db) return;
-  renderOutput(runSql(db, sql));
+  const outcome = runSql(db, sql);
+  const feedback = outcome.error ? "" : game.afterRun(db, outcome.results);
+  renderOutput(outcome, feedback);
 }
 
 function reset() {
   if (!confirm("Kas alustada mängu otsast? Kõik sinu muudatused andmebaasis kaovad.")) return;
   db.close();
   db = createFreshDb();
-  els.output.innerHTML = '<p class="ok">Andmebaas on taastatud algseisu.</p>';
+  game.reset(db);
+  els.output.innerHTML = '<p class="ok">Andmebaas ja mäng on taastatud algseisu.</p>';
 }
 
 // ---------- start ----------
@@ -76,6 +78,12 @@ async function start() {
     els.output.innerHTML = `<p class="error">${escapeHtml(err.message)}</p>`;
     return;
   }
+  game.render(db);
+  els.task.addEventListener("click", (e) => {
+    const action = e.target.closest("[data-action]")?.dataset.action;
+    if (action === "start") game.start(db);
+    if (action === "next") game.next(db);
+  });
   els.run.addEventListener("click", run);
   els.reset.addEventListener("click", reset);
   els.input.addEventListener("keydown", (e) => {

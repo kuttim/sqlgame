@@ -11,12 +11,18 @@
   <header class="topbar">
     <h1>Udusoo öö</h1>
     <p class="tagline">SQL-mäng rabas eksinud matkajatest</p>
+    <div class="progress-wrap">
+      <ol id="progress" class="progress" aria-hidden="true"></ol>
+      <span id="progress-label" class="muted"></span>
+    </div>
     <div class="topbar-actions">
       <button type="button" id="reset-btn" class="btn btn-ghost">Alusta otsast</button>
     </div>
   </header>
 
   <main class="layout">
+    <section class="panel task" id="task" aria-label="Ülesanne"></section>
+
     <section class="panel console" aria-label="SQL-konsool">
       <div class="editor-wrap">
         <label for="sql-input" class="panel-title">Sinu SQL</label>
@@ -28,6 +34,13 @@
       </div>
       <div id="output" class="output" aria-live="polite"></div>
     </section>
+
+    <aside class="side">
+      <section class="panel" aria-label="Märkmik">
+        <h3 class="panel-title">Märkmik</h3>
+        <ul id="notes" class="notes"></ul>
+      </section>
+    </aside>
   </main>
 
   <script src="vendor/sqljs/sql-wasm.js"></script>
