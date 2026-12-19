@@ -105,7 +105,64 @@ js/game.js            mängu olek ja ülesandepaneel
 js/map.js             rabakaart ja olekupaneel
 js/autocomplete.js    süntaksiteadlik automaatne lõpetamine
 vendor/sqljs/         sql.js 1.17.0 (MIT litsents)
+screenshots/          läbimängimise ekraanipildid
 ```
+
+## Läbimängimine
+
+Mängisin mängu läbi aadressil <https://mikk.fyi/sqlgame>. Pildid on mängimise järjekorras. Igal peatükil on kaks pilti: esimesel on ülesanne ja minu kirjutatud SQL, teisel päringu tulemus ja mängu tagasiside. Kaart, olekupaneel ja märkmik muutuvad peatükkide kaupa.
+
+**1. Algus.** Avakuval on lugu ja mängu eesmärk. Valve algab nupust „Alusta valvet“.
+![Mängu algus](screenshots/01-algus.png)
+
+**2. Autocomplete.** Kui kirjutan päringu algusesse `SE`, pakub redaktor `SELECT`-i.
+![Autocomplete](screenshots/02-autocomplete.png)
+
+**3–4. Peatükk 1 „Kes on puudu?“** `WHERE` ja `AND` abil leian kolm matkajat, kes pole tagasi tulnud. Nende telefoninumbrid jäävad märkmikku.
+![Peatükk 1 ülesanne](screenshots/03-peatykk1-ylesanne.png)
+![Peatükk 1 tagasiside](screenshots/04-peatykk1-tagasiside.png)
+
+**5–6. Peatükk 2 „Viimased sõnumid“** `IN` ja `ORDER BY ... DESC` abil loen nende numbrite sõnumid. Sõnumitest saan vihjed vaatekoha ja varustuse kohta.
+![Peatükk 2 ülesanne](screenshots/05-peatykk2-ylesanne.png)
+![Peatükk 2 tagasiside](screenshots/06-peatykk2-tagasiside.png)
+
+**7–8. Peatükk 3 „Milline vaatekoht?“** `OR`, sulgude ja `LIKE '%soo%'` abil leian kaks kandidaattorni.
+![Peatükk 3 ülesanne](screenshots/07-peatykk3-ylesanne.png)
+![Peatükk 3 tagasiside](screenshots/08-peatykk3-tagasiside.png)
+
+**9–10. Peatükk 4 „Kus on liikumist olnud?“** `INNER JOIN`, `DISTINCT` ja ajavõrdluse abil näen, kus on pärast kella 17 liikumist olnud. Nii selgub, et matkajad on Kurgsoo tornis.
+![Peatükk 4 ülesanne](screenshots/09-peatykk4-ylesanne.png)
+![Peatükk 4 tagasiside](screenshots/10-peatykk4-tagasiside.png)
+
+**11–12. Peatükk 5 „Seljakott“** `INSERT` abil panen seljakotti lahase ja soojusteki. Olekupaneel näitab seljakoti sisu.
+![Peatükk 5 ülesanne](screenshots/11-peatykk5-ylesanne.png)
+![Peatükk 5 tagasiside](screenshots/12-peatykk5-tagasiside.png)
+
+**13–14. Peatükk 6 „Teekond torni“** Tabelist `teed` otsin kuivad teed ja liigun `UPDATE meeskond SET koht_id = ... WHERE id = 1` abil samm-sammult Kurgsoo torni. Iga tee kulutab akut.
+![Peatükk 6 ülesanne](screenshots/13-peatykk6-ylesanne.png)
+![Peatükk 6 tagasiside](screenshots/14-peatykk6-tagasiside.png)
+
+**15–16. Peatükk 7 „Esmaabi tornis“** `INSERT INTO paastetud` abil märgin Liisi ja Rasmuse päästetuks ning `DELETE` abil eemaldan kasutatud lahase seljakotist. Päästetuid on nüüd 2/3.
+![Peatükk 7 ülesanne](screenshots/15-peatykk7-ylesanne.png)
+![Peatükk 7 tagasiside](screenshots/16-peatykk7-tagasiside.png)
+
+**17. Peatükk 8, vale vastus.** Kõigepealt loendasin ridu `COUNT(*)` abil. Tulemuseks tuli Murakasaar. Mäng ei lugenud seda õigeks ja selgitas, et loendada tuleb arvude summat, mitte ridu.
+![Peatükk 8 vale vastus](screenshots/17-peatykk8-vale-vastus.png)
+
+**18–19. Peatükk 8 „Kus on Kati?“** `SUM`, `GROUP BY`, `ORDER BY` ja `LIMIT 1` abil leian, et Kati on Pohlasaarel.
+![Peatükk 8 ülesanne](screenshots/18-peatykk8-ylesanne.png)
+![Peatükk 8 tagasiside](screenshots/19-peatykk8-tagasiside.png)
+
+**20–21. Peatükk 9 „Kati juurde“** Lühimat kuiva teed pidi jõuan `UPDATE`-käskudega Pohlasaarele. Seal märgin Kati päästetuks ja eemaldan seljakotist soojusteki. Akut jääb alles 10 minutit.
+![Peatükk 9 ülesanne](screenshots/20-peatykk9-ylesanne.png)
+![Peatükk 9 tagasiside](screenshots/21-peatykk9-tagasiside.png)
+
+**22–23. Peatükk 10 „Aruanne“** `COUNT(*)` abil loen päästetud kokku ja saadan päästekeskusele aruande: 3 inimest on päästetud.
+![Peatükk 10 ülesanne](screenshots/22-peatykk10-ylesanne.png)
+![Peatükk 10 tagasiside](screenshots/23-peatykk10-tagasiside.png)
+
+**24. Lõpp.** Lõpuekraan „Udusoo öö on läbi. Kõik on päästetud!“: päästetud on 3/3 matkajat ja edenemisriba näitab „Mäng läbitud!“.
+![Mängu lõpp](screenshots/24-lopp.png)
 
 <details>
 <summary>Näidislahendused (spoiler!)</summary>
